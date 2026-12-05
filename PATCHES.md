@@ -27,7 +27,20 @@ pages. Before: every type that attached ended in `error`, and the account was st
 After: reCAPTCHA v2 / v2 invisible / v3, Turnstile, GeeTest v3 / v4 and MTCaptcha all reach `solved` with a token in
 the page.
 
-## 3. What is no longer testable
+## 3. Proof-of-work captchas are clicked, not bought
+
+`content/pow.js` runs at document start in every frame and clicks the widget that starts a proof-of-work challenge:
+ALTCHA (light DOM or open shadow root), Prosopo/procaptcha, mCaptcha and Cap. Those widgets are not solved by 2captcha
+at all — the page hashes until it finds the nonce and submits itself — so the only thing a fresh load waits for is the
+click. The clicker never touches a widget that is already verifying or solved (a second click resets ALTCHA and starts
+the wait over) and never buys anything.
+
+Verified on Mojeek, which gates its results behind ALTCHA: with the patch the page goes "Verifying..." at 2 s and
+shows results at 4 s with no click from the user or the agent.
+
+FriendlyCaptcha is deliberately not clicked: it starts on its own and a stray click can cancel it.
+
+## 4. What is no longer testable
 
 - **KeyCaptcha**: 2captcha's demo says "KeyCAPTCHA has been shut down and is no longer available". The processor stays
   for sites that still embed it, but there is nothing live to test against.
