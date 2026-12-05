@@ -13,7 +13,8 @@ import urllib.request
 
 import websockets
 
-PORT = 9222
+import os
+PORT = int(os.environ.get("CDP_PORT", "9222"))
 EXT_PATH = "/ext"
 # An unpacked extension's id comes from its absolute path: sha256(path) cut to 32 nibbles, each as a-p.
 import hashlib
@@ -86,7 +87,11 @@ async def main():
     auto_solve = sorted(set(re.findall(r"(autoSolve[A-Za-z0-9_]*)\s*:", source)))
     print("flags:", len(auto_solve), "| seed:", await seed({"apiKey": key, "autoSolve": auto_solve}), flush=True)
 
+    only = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")), "")
+    wanted = {n for n in only.split(",") if n}
     for name, url in DEMOS:
+        if wanted and name not in wanted:
+            continue
         target = api("/json/new?" + urllib.parse.quote(url, safe=""), "PUT")
         ws_url = target["webSocketDebuggerUrl"]
         seen, passed, tokens = [], False, 0
