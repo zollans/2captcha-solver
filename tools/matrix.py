@@ -7,19 +7,20 @@ token reached the page, and whether the demo said the captcha passed.
 
 import asyncio
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
 
 import websockets
 
-import os
 PORT = int(os.environ.get("CDP_PORT", "9222"))
 EXT_PATH = "/ext"
 # An unpacked extension's id comes from its absolute path: sha256(path) cut to 32 nibbles, each as a-p.
 import hashlib
 EXT_ID = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(EXT_PATH.encode()).hexdigest()[:32])
 KEY_FILE = "/solver/twocaptcha.json"
+EXT_CONFIG = os.environ.get("EXT_CONFIG", "/ext/common/config.js")
 
 DEMOS = [
     ("recaptcha_v2", "https://2captcha.com/demo/recaptcha-v2"),
@@ -69,7 +70,8 @@ async def evaluate(ws_url, expression, timeout=30):
 
 
 async def seed(flags):
-    target = api("/json/new?" + urllib.parse.quote(f"chrome-extension://{EXT_ID}/options/options.html", safe=""), "PUT")
+    # Chrome rejects a percent-encoded URL here; /json/close answers plain text, so api() tolerates it.
+    target = api(f"/json/new?chrome-extension://{EXT_ID}/options/options.html", "PUT")
     await asyncio.sleep(2)
     config = {"apiKey": flags["apiKey"], "valute": "USD", "isPluginEnabled": True, "autoSubmitForms": False}
     for name in flags["autoSolve"]:
@@ -81,11 +83,14 @@ async def seed(flags):
 
 
 async def main():
-    key = json.load(open(KEY_FILE, encoding="utf-8"))["apiKey"]
-    import re
-    source = open("/ext/common/config.js", encoding="utf-8").read()
-    auto_solve = sorted(set(re.findall(r"(autoSolve[A-Za-z0-9_]*)\s*:", source)))
-    print("flags:", len(auto_solve), "| seed:", await seed({"apiKey": key, "autoSolve": auto_solve}), flush=True)
+    key = None if "--noseed" in sys.argv else json.load(open(KEY_FILE, encoding="utf-8"))["apiKey"]
+    if "--noseed" in sys.argv:
+        print("not seeding; using the stored config", flush=True)
+    else:
+        import re
+        source = open(EXT_CONFIG, encoding="utf-8").read()
+        auto_solve = sorted(set(re.findall(r"(autoSolve[A-Za-z0-9_]*)\s*:", source)))
+        print("flags:", len(auto_solve), "| seed:", await seed({"apiKey": key, "autoSolve": auto_solve}), flush=True)
 
     only = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")), "")
     wanted = {n for n in only.split(",") if n}
